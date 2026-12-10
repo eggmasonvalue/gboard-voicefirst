@@ -3,12 +3,15 @@ package com.topgboard.voicefirst.extension;
 import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
 import android.preference.PreferenceManager;
 import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.inputmethod.EditorInfo;
+import android.util.Log;
 import android.widget.LinearLayout;
 
 import java.lang.reflect.InvocationHandler;
@@ -28,6 +31,10 @@ import java.util.Map;
  *  3. Widget container fallback so Rambler runs cleanly inside Gboard's rich Standard Voice Toolbar.
  *  4. Momentary "Full transcript" chip predicate whenever Rambler AI altered the spoken transcript.
  *  5. Auto-collapse EditorInfo guard (skips passwords, PINs, numbers, phones, emails, URIs).
+ *  6. Hot mic: shortly after auto-collapse opens the voice-first pill, synthesizes the same
+ *     LAUNCH_JETSON_IME (-10217) launch event a real tap on the pill's Rambler mic produces,
+ *     so dictation starts listening without a tap. Generation-guarded and re-checked against
+ *     the still-open voice pill, so field changes / manual [⌨] expand cancel it.
  */
 public final class VoiceFirstRuntime {
 
@@ -39,6 +46,8 @@ public final class VoiceFirstRuntime {
     private static volatile Context cachedAppContext;
     private static int minimizeKeySlotId;
     private static boolean minimizeKeyPlaced;
+    private static volatile Handler hotMicHandler;
+    private static volatile int hotMicGeneration;
 
     private VoiceFirstRuntime() {
     }
@@ -487,6 +496,119 @@ public final class VoiceFirstRuntime {
                 break;
         }
         return true;
+    }
+
+    private static final long HOT_MIC_DELAY_MS = 300L;
+    private static final int LAUNCH_JETSON_IME = -10217;
+
+    /**
+     * Cancels any pending hot-mic launch. Called (via {@link #hotMicEligible}) when a
+     * new input session turns out to be a field the hot mic must never fire into
+     * (password/PIN/number/internal search), so a pending launch from a previous field
+     * can never fire there. Deliberately NOT called on other auto-collapse skips: a
+     * repeated onStartInputView for the same session (already in VOICE mode) must not
+     * cancel the launch already in flight for that session.
+     */
+    public static void cancelHotMic() {
+        hotMicGeneration++;
+    }
+
+    /**
+     * Gate for the hot mic on a new input session: passes through the auto-collapse
+     * eligibility result, cancelling any pending launch when the field is ineligible.
+     */
+    public static boolean hotMicEligible(boolean shouldAutoCollapse, boolean isAppInput) {
+        // Only a real app field that we skip for its type (password, PIN, number, ...)
+        // cancels a pending launch. Internal inputs (emoji/GIF search, candidates
+        // consumer) also report shouldAutoCollapse=false, but their onStartInputView
+        // calls are part of the same keyboard opening and must not cancel it.
+        if (!shouldAutoCollapse && isAppInput) {
+            cancelHotMic();
+        }
+        return shouldAutoCollapse;
+    }
+
+    /**
+     * Schedules a hot-mic launch for the just-opened auto-collapsed voice pill. The
+     * 300ms delay lets the input view finish showing and the Rambler extension finish
+     * its own onStartInputView activation (the synchronous moment is too early: its
+     * handler may not be registered yet). The launch is dropped if a newer field
+     * superseded this one, or if the user already expanded to full QWERTY / left the
+     * voice mode in the meantime. All reflection is fail-safe: any mismatch with the
+     * host's obfuscated names simply leaves the pill idle (mic off), never crashes.
+     */
+    public static void scheduleHotMic(final Object adca) {
+        if (adca == null) {
+            return;
+        }
+        final int generation = ++hotMicGeneration;
+        try {
+            Handler handler = hotMicHandler;
+            if (handler == null) {
+                handler = new Handler(Looper.getMainLooper());
+                hotMicHandler = handler;
+            }
+            handler.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (generation != hotMicGeneration) {
+                        return;
+                    }
+                    try {
+                        if (!isVoiceToolbarActive()) {
+                            return;
+                        }
+                        dispatchLaunchJetson(adca);
+                    } catch (Throwable t) {
+                        Log.w("VoiceFirstHotMic", "Failed to dispatch hot-mic launch", t);
+                    }
+                }
+            }, HOT_MIC_DELAY_MS);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Re-check that the collapsed voice toolbar is still the active accessory mode
+     * (aabw.B() == isVoice in 18.8.3). If reflection is unavailable, fail open and let
+     * the launch event's own host-side gates decide.
+     */
+    private static boolean isVoiceToolbarActive() {
+        try {
+            Class<?> aabwClass = Class.forName("aabw");
+            Method isVoice = aabwClass.getMethod("B");
+            Object result = isVoice.invoke(null);
+            return !(result instanceof Boolean) || ((Boolean) result).booleanValue();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    /**
+     * Builds the exact event a tap on the pill's push_to_ramble mic produces and
+     * dispatches it through the keyboard context (adca.T), so Rambler's own handler
+     * (AgenticDictationExtension) applies its stock gates: onboarding, quota check,
+     * permission, availability. The adao.l token is set to wft.e, the sentinel the
+     * stock permission-granted re-dispatch path uses to mean "permission already
+     * checked" (our auto-collapse gate already verified RECORD_AUDIO via aniq.c).
+     */
+    private static void dispatchLaunchJetson(Object adca) throws Exception {
+        ClassLoader classLoader = adca.getClass().getClassLoader();
+        Class<?> agmcClass = Class.forName("agmc", true, classLoader);
+        Class<?> agmbClass = Class.forName("agmb", true, classLoader);
+        Object agmc = agmcClass.getConstructor(int.class, agmbClass, Object.class, int.class)
+                .newInstance(Integer.valueOf(LAUNCH_JETSON_IME), null, null,
+                        Integer.valueOf(Integer.MAX_VALUE));
+        Class<?> adaoClass = Class.forName("adao", true, classLoader);
+        Object adao = adaoClass.getMethod("d", agmcClass).invoke(null, agmc);
+        try {
+            Object sentinel = Class.forName("wft", true, classLoader).getField("e").get(null);
+            adaoClass.getField("l").set(adao, sentinel);
+        } catch (Throwable ignored) {
+            // Without the sentinel the host gate may still pass via its other conditions.
+        }
+        Class<?> adcaClass = Class.forName("adca", true, classLoader);
+        adcaClass.getMethod("T", adaoClass).invoke(adca, adao);
     }
 
     private static int resolveMinimizeKeySlotId(Context context) {

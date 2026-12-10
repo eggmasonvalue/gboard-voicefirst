@@ -26,10 +26,10 @@ No custom themes, no font swaps, no clipboard mod packs, no cluttered custom set
    - Restores the **minimize button (`⏬`)** next to close (`✕`) on the full-keyboard Rambler header.
 2. **Full Transcript Suggestion Chip**
    - Whenever Rambler AI alters what you spoke on a normal dictation turn, surfaces Gboard's native momentary **`Full transcript`** chip alongside **Undo** — one tap swaps in your verbatim spoken transcript, and Undo toggles back.
-3. **Auto-Collapse to Voice-First Pill**
-   - Automatically opens normal text fields directly into the collapsed voice-first pill (mic **off**), even after you previously expanded to QWERTY or visited a password/PIN field.
-   - Skips passwords, PINs, numbers, phone numbers, emails, URIs, and Gboard's internal emoji/GIF search bar.
-   - Tapping **`[⌨]`** keeps full QWERTY open for the rest of that input session.
+3. **Auto-Collapse to Voice-First Pill (Hot Mic)**
+   - Automatically opens normal text fields directly into the collapsed voice-first pill with Rambler dictation already **listening (hot mic)** — no tap on the mic needed, even after you previously expanded to QWERTY or visited a password/PIN field. (The launch fires ~300ms after the field opens, letting the input view and Rambler activate first; it reuses the exact LAUNCH_JETSON_IME event a real mic tap produces, so onboarding/quota/permission gates still apply.)
+   - Skips passwords, PINs, numbers, phone numbers, emails, URIs, and Gboard's internal emoji/GIF search bar — those fields open normally and never start the mic.
+   - Tapping the mic (✓) stops dictation for that field and it stays off until the next field; tapping **`[⌨]`** keeps full QWERTY open for the rest of that input session (dictation continues in the Rambler header while expanded, as with a manual mic tap).
 4. **Voice-First Phenotype & Flags**
    - Restores stock Gboard baseline Phenotype flags on renamed packages (preventing typing/prediction regressions) and enables Rambler + Voice Toolbar Action key flags, on-device voice-corrections learning (MuseStats cache so words you fix after dictating are remembered and suggested back), and misc voice flags (SBG availability-check coalescing, Bluetooth mic setting, dictation deactivation delay, close-proactive-suggestions button).
 5. **Cloud/Local Dictation Backend**

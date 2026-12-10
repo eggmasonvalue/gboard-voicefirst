@@ -16,7 +16,7 @@ A minimal, zero-bloat [Morphe](https://github.com/MorpheApp/morphe-manager) patc
 
 ## What's Included (Zero Bloat)
 
-No custom themes, no font swaps, no clipboard mod packs, no cluttered custom settings screens — just 5 surgical patches using resilient bytecode fingerprints:
+No custom themes, no font swaps, no clipboard mod packs, no cluttered custom settings screens — just 6 surgical patches using resilient bytecode fingerprints:
 
 1. **Rambler in Standard Voice Toolbar**
    - Routes Rambler into Gboard's rich Standard Voice Toolbar (`[≡] [⌨] [contextual chips] [↵] [⌫] [🎤✨]`) instead of Google's stripped-down empty 2-icon Rambler pill.
@@ -31,9 +31,16 @@ No custom themes, no font swaps, no clipboard mod packs, no cluttered custom set
    - Skips passwords, PINs, numbers, phone numbers, emails, URIs, and Gboard's internal emoji/GIF search bar.
    - Tapping **`[⌨]`** keeps full QWERTY open for the rest of that input session.
 4. **Voice-First Phenotype & Flags**
-   - Restores stock Gboard baseline Phenotype flags on renamed packages (preventing typing/prediction regressions) and enables Rambler + Voice Toolbar Action key flags.
-5. **Package Rename (`Gboard Voice`)**
+   - Restores stock Gboard baseline Phenotype flags on renamed packages (preventing typing/prediction regressions) and enables Rambler + Voice Toolbar Action key flags, on-device voice-corrections learning (MuseStats cache so words you fix after dictating are remembered and suggested back), and misc voice flags (SBG availability-check coalescing, Bluetooth mic setting, dictation deactivation delay, close-proactive-suggestions button).
+5. **Cloud/Local Dictation Backend**
+   - Adds a native **Cloud / On-device** selector pair (same row style as Gboard's Rambler/Standard dictation-type selector) at the bottom of the stock Rambler voice typing settings page (**Settings → Voice typing → Rambler**): **Cloud** (default, S3 streaming) or **On-device** (MUSE_LITE: local SODA ASR + local LLM via AICore — ideal on Pixel 10's Tensor TPU for privacy/offline use).
+   - Uses Google's own override pref (`pref_key_ad_backend_override`, read by the agentic dictation provider ahead of the `agentic_dictation_backend_type` flag), and enables background download of the on-device Lite models plus the no-network fallback recognizer (`jetson_no_network_fallback_strategy=1`). The first on-device session may wait for the model download; switching takes effect on next keyboard start.
+6. **Package Rename (`Gboard Voice`)**
    - Installs cleanly **side-by-side without root** as `com.topgboard.voicefirst` (**Gboard Voice**) so your stock `com.google.android.inputmethod.latin` stays completely untouched.
+
+<p align="center">
+  <img src="docs/images/rambler-voice-typing.png" alt="Rambler voice typing settings: Contact names, Remember corrected words, Voice corrections, Clear all corrected words, and the Cloud/On-device selector pair" width="420" />
+</p>
 
 ---
 
@@ -44,7 +51,7 @@ No custom themes, no font swaps, no clipboard mod packs, no cluttered custom set
    ```text
    https://raw.githubusercontent.com/eggmasonvalue/gboard-voicefirst/main/patches-bundle.json
    ```
-3. Select a stock **Gboard** (`com.google.android.inputmethod.latin`) `arm64-v8a` APK (from your phone or APKMirror), apply the 5 **Gboard Voice-First** patches, and install.
+3. Select a stock **Gboard** (`com.google.android.inputmethod.latin`) `arm64-v8a` APK (from your phone or APKMirror), apply the 6 **Gboard Voice-First** patches, and install.
 4. Enable **Gboard Voice** in **System Settings → Keyboard → On-screen keyboard**, grant Microphone permission, and enable **Rambler** under **Gboard Voice settings → Voice typing**.
 
 > **Note:** Tested on Google Pixel 10 (Android 17, `arm64-v8a`) with stock Gboard `18.8.3`. If your device requires 16 KB page alignment (Android 15+) or split APK merging, the desktop CLI script below handles merging, resource sanitization, 16 KB `zipalign`, and persistent signing automatically.

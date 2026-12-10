@@ -2,6 +2,8 @@ package com.topgboard.voicefirst.extension;
 
 import android.app.Application;
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.preference.PreferenceManager;
 import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
@@ -10,6 +12,7 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.LinearLayout;
 
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -57,6 +60,27 @@ public final class VoiceFirstRuntime {
         map.put("enable_pcm_audio_caching_for_offline_fallback", Boolean.TRUE);
         map.put("enable_jetson_s3_quota_experiment_override", Boolean.TRUE);
         map.put("agentic_dictation_disable_pre_session_quota_check", Boolean.TRUE);
+        // Download on-device JetsonLite (MUSE_LITE) ASR/LLM models in the background and
+        // allow them as the no-network fallback recognizer. Online default stays S3 cloud
+        // (agentic_dictation_backend_type=1); the on-device backend is opt-in via the
+        // Cloud/On-device selector in Rambler settings (pref_key_ad_backend_override=3),
+        // which stock AgenticDictationExtensionProvider reads before the flag.
+        map.put("jetson_no_network_fallback_strategy", Long.valueOf(1L));
+        // Voice cherry-picks: don't re-check SBG on every keyboard open, survive
+        // rotation's deactivate/reactivate blip, Bluetooth mic option, close button
+        // on proactive suggestions.
+        map.put("cache_and_coalesce_sbg_availability_checks", Boolean.TRUE);
+        map.put("agentic_dictation_deactivation_delay_ms", Long.valueOf(250L));
+        map.put("enable_use_bluetooth_setting", Boolean.TRUE);
+        map.put("enable_close_proactive_suggestions_access_point", Boolean.TRUE);
+        // Rambler voice-corrections learning: full Rambler settings page + correction
+        // list UI, and the on-device User Feature Cache that stores MuseStats.
+        // (The two byte[] proto flags are fixed up in applyFlagValue below.)
+        map.put("enable_rambler_voice_correction_list_setting", Boolean.TRUE);
+        map.put("show_personal_dict_biasing_settings_toggle", Boolean.TRUE);
+        map.put("show_clear_all_corrected_words_settings", Boolean.TRUE);
+        map.put("enable_rambler_voice_correction_list_import_export", Boolean.TRUE);
+        map.put("enable_user_feature_cache", Boolean.TRUE);
         map.put("rambler_motion_with_gradient_color", Boolean.TRUE);
         map.put("agentic_dictation_spot_light2", Boolean.TRUE);
         map.put("agentic_dictation_new_gi_motion", Boolean.TRUE);
@@ -70,6 +94,21 @@ public final class VoiceFirstRuntime {
     public static Object applyFlagValue(Object receiver, String flagName, Object originalResult) {
         Object resolved = GboardPhenotypeRuntime.applyBaselineFlagValue(receiver, originalResult);
         if (flagName == null || resolved == null) {
+            return resolved;
+        }
+        if (resolved instanceof byte[]) {
+            try {
+                byte[] fixed = null;
+                if ("enabled_user_feature_cache_features".equals(flagName)) {
+                    fixed = VoiceCorrectionsProto.withMuseStatsFeature((byte[]) resolved);
+                } else if ("input_actions_processor_params".equals(flagName)) {
+                    fixed = VoiceCorrectionsProto.withMuseStatsWordLimit((byte[]) resolved);
+                }
+                if (fixed != null) {
+                    return fixed;
+                }
+            } catch (Throwable ignored) {
+            }
             return resolved;
         }
         Object override = VOICE_FIRST_FLAGS.get(flagName);
@@ -86,6 +125,122 @@ public final class VoiceFirstRuntime {
             return override;
         }
         return resolved;
+    }
+
+    /**
+     * Syncs the Cloud/On-device selector pair on the Rambler voice typing settings page
+     * with the stock {@code pref_key_ad_backend_override} pref ("1"=S3 cloud,
+     * "3"=MUSE_LITE on-device) that AgenticDictationExtensionProvider reads ahead of the
+     * agentic_dictation_backend_type flag. Called from CommonPreferenceFragment lifecycle
+     * stubs right after the screen is inflated; no-ops on other settings pages.
+     */
+    public static void syncBackendSelectors(Object fragment) {
+        try {
+            if (fragment == null || !fragment.getClass().getName().contains("JetsonVoiceSettingsFragment")) {
+                return;
+            }
+            Context context = applicationContext();
+            if (context == null) {
+                return;
+            }
+            String stored = PreferenceManager.getDefaultSharedPreferences(context)
+                    .getString("pref_key_ad_backend_override", "1");
+            applyBackendSelection(fragment, "3".equals(stored));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * Handles clicks on the Cloud/On-device selector rows from
+     * JetsonVoiceSettingsFragment's preference-click handler. Returns true when the
+     * click was consumed (and the selection persisted + rows re-synced).
+     */
+    public static boolean onBackendPreferenceClicked(String key, Object fragment) {
+        boolean onDevice;
+        if ("vf_backend_ondevice".equals(key)) {
+            onDevice = true;
+        } else if ("vf_backend_cloud".equals(key)) {
+            onDevice = false;
+        } else {
+            return false;
+        }
+        try {
+            Context context = applicationContext();
+            if (context == null) {
+                return false;
+            }
+            PreferenceManager.getDefaultSharedPreferences(context).edit()
+                    .putString("pref_key_ad_backend_override", onDevice ? "3" : "1")
+                    .commit();
+            applyBackendSelection(fragment, onDevice);
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
+    private static void applyBackendSelection(Object fragment, boolean onDevice) throws Exception {
+        Class<?> screenClass = Class.forName("androidx.preference.PreferenceScreen");
+        Class<?> preferenceClass = Class.forName("androidx.preference.Preference");
+        Object screen = invokeScreenGetter(fragment, screenClass);
+        if (screen == null) {
+            return;
+        }
+        Method findPreference = findMethodBySignature(screen.getClass(), preferenceClass,
+                new Class<?>[]{CharSequence.class});
+        if (findPreference == null) {
+            return;
+        }
+        Object cloudRow = findPreference.invoke(screen, "vf_backend_cloud");
+        Object onDeviceRow = findPreference.invoke(screen, "vf_backend_ondevice");
+        if (cloudRow != null) {
+            setSelectorChecked(cloudRow, !onDevice);
+        }
+        if (onDeviceRow != null) {
+            setSelectorChecked(onDeviceRow, onDevice);
+        }
+    }
+
+    private static Object invokeScreenGetter(Object fragment, Class<?> screenClass) throws Exception {
+        for (Class<?> c = fragment.getClass(); c != null; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (m.getParameterCount() == 0 && screenClass.isAssignableFrom(m.getReturnType())) {
+                    m.setAccessible(true);
+                    return m.invoke(fragment);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Method findMethodBySignature(Class<?> clazz, Class<?> returnType, Class<?>[] paramTypes) {
+        for (Class<?> c = clazz; c != null; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (m.getReturnType() == returnType && Arrays.equals(m.getParameterTypes(), paramTypes)) {
+                    m.setAccessible(true);
+                    return m;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void setSelectorChecked(Object row, boolean checked) throws Exception {
+        // TwoStatePreference.setChecked is dex-named "k" in 18.8.3.
+        try {
+            row.getClass().getMethod("k", boolean.class).invoke(row, Boolean.valueOf(checked));
+            return;
+        } catch (NoSuchMethodException ignored) {
+        }
+        for (Class<?> c = row.getClass(); c != null; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (m.getReturnType() == void.class && m.getParameterCount() == 1
+                        && m.getParameterTypes()[0] == boolean.class && !"L".equals(m.getName())) {
+                    m.setAccessible(true);
+                    m.invoke(row, Boolean.valueOf(checked));
+                    return;
+                }
+            }
+        }
     }
 
     /**

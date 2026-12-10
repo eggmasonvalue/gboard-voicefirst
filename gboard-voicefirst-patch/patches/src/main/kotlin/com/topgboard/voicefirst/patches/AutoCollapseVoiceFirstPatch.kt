@@ -143,7 +143,7 @@ val autoCollapseVoiceFirstPatch = bytecodePatch(
         // aabw.B(): static ()Z, true when the current accessory mode is already VOICE
         // (retained across keyboard hide/reopen, so a reopen must schedule the hot mic
         // without re-starting the mode).
-        val aabwIsVoice = findAabwIsVoiceMethod(aabwClass, zyrVoiceField)
+        val aabwIsVoice = findAabwIsMethod(aabwClass, zyrVoiceField)
 
         // Discover adbd.ah()Ladca; on zyd's superclass chain: the keyboard-context dispatcher
         // the hot-mic launch event is sent through (same route a real mic tap takes).
@@ -209,25 +209,6 @@ private fun findAdcaGetterRef(startClass: MutableClass): String = with(context) 
         supType = supClass.superclass ?: break
     }
     error("adca getter (ah()Ladca;) not found on superclass chain of ${startClass.type}")
-}
-
-private fun findAabwIsVoiceMethod(
-    aabwClass: app.morphe.patcher.util.proxy.mutableTypes.MutableClass,
-    zyrVoiceField: String,
-): String {
-    // aabw.B(): static ()Z comparing current mode against the VOICE enum field only.
-    val m = aabwClass.methods.firstOrNull { method ->
-        val insns = method.implementation?.instructions ?: return@firstOrNull false
-        method.returnType == "Z" &&
-            method.parameterTypes.isEmpty() &&
-            insns.size in 2..35 &&
-            insns.any { it.fieldRefOrNull()?.toString() == zyrVoiceField } &&
-            insns.none {
-                val ref = it.fieldRefOrNull()
-                ref != null && ref.definingClass == aabwClass.type && ref.toString() != zyrVoiceField
-            }
-    } ?: error("aabw isVoice() not found in ${aabwClass.type}")
-    return "${aabwClass.type}->${m.name}()Z"
 }
 
 private fun findAabwIsExpandedMethod(

@@ -11,7 +11,9 @@ import android.view.ViewParent;
 import android.view.inputmethod.EditorInfo;
 import android.widget.LinearLayout;
 
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -194,9 +196,11 @@ public final class VoiceFirstRuntime {
         Object onDeviceRow = findPreference.invoke(screen, "vf_backend_ondevice");
         if (cloudRow != null) {
             setSelectorChecked(cloudRow, !onDevice);
+            installWidgetClickListener(cloudRow, "vf_backend_cloud", fragment);
         }
         if (onDeviceRow != null) {
             setSelectorChecked(onDeviceRow, onDevice);
+            installWidgetClickListener(onDeviceRow, "vf_backend_ondevice", fragment);
         }
     }
 
@@ -222,6 +226,34 @@ public final class VoiceFirstRuntime {
             }
         }
         return null;
+    }
+
+    /**
+     * The selector widget (radio circle) click path fires only the row's gpq listener
+     * (SelectorWithWidgetPreference.c()), bypassing the fragment click handler that
+     * row-body clicks use. Install the same handler there so widget taps also persist
+     * the selection and deselect the other row, like stock's Rambler/Standard pair.
+     */
+    private static void installWidgetClickListener(Object row, final String rowKey, final Object fragment) {
+        try {
+            java.lang.reflect.Field listenerField = row.getClass().getField("c");
+            Class<?> listenerType = listenerField.getType();
+            if (!listenerType.isInterface()) {
+                return;
+            }
+            Object listener = Proxy.newProxyInstance(listenerType.getClassLoader(),
+                    new Class<?>[]{listenerType}, new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            if ("a".equals(method.getName()) && method.getParameterCount() == 0) {
+                                onBackendPreferenceClicked(rowKey, fragment);
+                            }
+                            return null;
+                        }
+                    });
+            listenerField.set(row, listener);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void setSelectorChecked(Object row, boolean checked) throws Exception {

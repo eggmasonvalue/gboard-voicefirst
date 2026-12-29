@@ -18,13 +18,13 @@ A minimal, zero-bloat [Morphe](https://github.com/MorpheApp/morphe-manager) patc
 
 ---
 
-## What's Included (Zero Bloat — v1.4.1)
+## What's Included (Zero Bloat — v1.4.2)
 
 No custom themes, no font swaps, no clipboard mod packs, no cluttered custom settings screens — just 7 surgical patches using resilient bytecode fingerprints with zero hardcoded R8 names:
 
 1. **Rambler in Standard Voice Toolbar**
    - Routes Rambler into Gboard's rich Standard Voice Toolbar (`[≡] [⌨] [contextual chips] [↵] [⌫] [🎤✨]`) instead of Google's stripped-down empty 2-icon Rambler pill.
-   - Suppresses the idle `"Paused"` banner and lowers Rambler's widget banner priority from `PREEMPTIVE_NON_INTERRUPTIBLE` to `PREEMPTIVE_WITH_SUPPRESSION` so proactive chips (**Undo**, **Full transcript**, **Clipboard**, **Autofill**, **Spell-check**) show up immediately.
+   - Suppresses the idle `"Paused"` banner, hides Rambler's blank listening status view instead of posting an empty `""` banner, and lowers Rambler's status priority from `PREEMPTIVE_NON_INTERRUPTIBLE` to `PREEMPTIVE_WITH_SUPPRESSION` so proactive chips (**Clipboard**, **Autofill**, **Undo**, **Full transcript**, **Spell-check**) stay visible and tappable in the strip even with Hot Mic on.
    - Enables Google's native **Action / Enter / Search / Send** button (`[↵]` / `[🔍]`) on the horizontal phone toolbar.
    - Tightens portrait button widths (`36dp` inner / `40dp` outer) and margins to give the center suggestions strip ~80dp more room (leaving the landscape floating vertical pill untouched).
    - Restores the **minimize button (`⏬`)** next to close (`✕`) on the full-keyboard Rambler header.
